@@ -1,10 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.endpoints import api_endpoints, collections, debug, environments, extractions, projects, test_cases
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
-from app.db.base import Base
+from app.db.init_db import init_db
 from app.db.session import engine
 from app.schemas.response import ApiResponse
 
@@ -28,6 +29,13 @@ def create_app() -> FastAPI:
     )
 
     register_exception_handlers(app)
+    app.include_router(projects.router, prefix="/api", tags=["projects"])
+    app.include_router(api_endpoints.router, prefix="/api", tags=["api-endpoints"])
+    app.include_router(debug.router, prefix="/api", tags=["debug"])
+    app.include_router(test_cases.router, prefix="/api", tags=["test-cases"])
+    app.include_router(collections.router, prefix="/api", tags=["collections"])
+    app.include_router(environments.router, prefix="/api", tags=["environments"])
+    app.include_router(extractions.router, prefix="/api", tags=["extractions"])
     app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
     @app.get("/health", tags=["health"], summary="Root health check")
@@ -36,7 +44,7 @@ def create_app() -> FastAPI:
 
     @app.on_event("startup")
     def on_startup() -> None:
-        Base.metadata.create_all(bind=engine)
+        init_db(engine)
 
     return app
 

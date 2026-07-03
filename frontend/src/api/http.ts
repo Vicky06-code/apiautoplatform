@@ -7,7 +7,7 @@ export interface ApiResponse<T> {
   data: T;
 }
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
 
 export const http = axios.create({
   baseURL: apiBaseUrl,

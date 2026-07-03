@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 
 import BasicLayout from '../layouts/BasicLayout';
+import ApiDebug from '../pages/ApiDebug';
 import ApiList from '../pages/ApiList';
 import CaseList from '../pages/CaseList';
 import CollectionList from '../pages/CollectionList';
@@ -18,6 +19,7 @@ export const router = createBrowserRouter([
       { path: 'dashboard', element: <Dashboard /> },
       { path: 'projects', element: <ProjectList /> },
       { path: 'apis', element: <ApiList /> },
+      { path: 'apis/debug', element: <ApiDebug /> },
       { path: 'cases', element: <CaseList /> },
       { path: 'collections', element: <CollectionList /> },
       { path: 'reports', element: <ReportList /> },
