@@ -84,14 +84,24 @@ def delete_test_case(db: Session, case_id: int) -> None:
     test_case_repository.delete_case(db, test_case)
 
 
-async def execute_test_case(db: Session, case_id: int, environment_id: int | None = None) -> TestCaseExecutionResult:
+async def execute_test_case(
+    db: Session,
+    case_id: int,
+    environment_id: int | None = None,
+    runtime_variables: dict[str, Any] | None = None,
+) -> TestCaseExecutionResult:
     test_case = get_test_case_or_404(db, case_id)
     if not test_case.enabled:
         raise BusinessException(message="测试用例已禁用，无法执行", code=40002)
 
     endpoint = ensure_endpoint_exists(db, test_case.endpoint_id)
     assertions = test_case_repository.list_assertions(db, test_case.id, enabled_only=True)
-    resolver = VariableResolver.from_environment(db, environment_id=environment_id, project_id=test_case.project_id)
+    resolver = VariableResolver.from_environment(
+        db,
+        environment_id=environment_id,
+        project_id=test_case.project_id,
+        runtime_variables=runtime_variables,
+    )
     request_url = endpoint.url or endpoint.path
     if not endpoint.url:
         base_url = resolver.get_value("baseUrl") or resolver.get_value("base_url") or ""
@@ -116,6 +126,8 @@ async def execute_test_case(db: Session, case_id: int, environment_id: int | Non
         environment_id=environment_id,
         response_body=debug_result.body,
     )
+    if runtime_variables is not None:
+        runtime_variables.update(extracted_variables)
     context = {
         "status_code": debug_result.status_code,
         "elapsed_time": debug_result.elapsed_time,

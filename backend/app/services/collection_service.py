@@ -12,6 +12,7 @@ from app.schemas.collection import (
     ExecutionConfig,
 )
 from app.services.execution import ExecutionEngine
+from app.services import report_service
 
 
 def list_collections(
@@ -71,7 +72,14 @@ async def run_collection(
     environment_id: int | None = None,
     config: ExecutionConfig | None = None,
 ) -> CollectionResult:
-    return await ExecutionEngine(db).run_collection(collection_id, environment_id=environment_id, config=config)
+    result = await ExecutionEngine(db).run_collection(collection_id, environment_id=environment_id, config=config)
+    result.report_id = report_service.save_collection_result(
+        db,
+        collection_id=collection_id,
+        environment_id=environment_id,
+        result=result,
+    )
+    return result
 
 
 def get_collection_or_404(db: Session, collection_id: int):

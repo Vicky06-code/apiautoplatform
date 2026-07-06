@@ -13,7 +13,7 @@ class CaseExecutor:
 
     async def execute(self, case_id: int, context: ExecutionContext) -> CaseResult:
         context.current_case_id = case_id
-        test_case = test_case_repository.get_by_id(self.db, case_id)
+        test_case = self.get_case(case_id)
         case_name = test_case.name if test_case is not None else f"Case {case_id}"
 
         try:
@@ -21,7 +21,9 @@ class CaseExecutor:
                 self.db,
                 case_id,
                 environment_id=context.environment_id,
+                runtime_variables=context.runtime_variables,
             )
+            context.runtime_variables.update(result.extracted_variables)
             status = "PASS" if result.passed else "FAIL"
             case_result = CaseResult(
                 case_id=case_id,
@@ -54,3 +56,6 @@ class CaseExecutor:
             )
         context.results.append(case_result)
         return case_result
+
+    def get_case(self, case_id: int):
+        return test_case_repository.get_by_id(self.db, case_id)

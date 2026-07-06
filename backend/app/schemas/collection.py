@@ -4,6 +4,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.test_case import TestCaseExecutionResult
+from app.schemas.hook import HookLogRead
 
 
 class CollectionCaseBase(BaseModel):
@@ -86,6 +87,7 @@ class CaseResult(BaseModel):
 
 
 class CollectionResult(BaseModel):
+    report_id: int | None = None
     collection_name: str
     total_cases: int
     passed_cases: int
@@ -94,3 +96,4 @@ class CollectionResult(BaseModel):
     status: str
     results: list[CaseResult]
     context: dict[str, Any] = Field(default_factory=dict)
+    hook_results: list[HookLogRead] = Field(default_factory=list)

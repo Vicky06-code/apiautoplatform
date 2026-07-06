@@ -16,6 +16,7 @@ import {
 } from 'antd';
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import {
   Collection,
@@ -38,6 +39,7 @@ interface CollectionFormValues extends Omit<CollectionPayload, 'cases'> {
 }
 
 export default function CollectionList() {
+  const navigate = useNavigate();
   const [form] = Form.useForm<CollectionFormValues>();
   const [collections, setCollections] = useState<Collection[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -181,7 +183,13 @@ export default function CollectionList() {
       });
       setRunResult(response.data);
       setResultOpen(true);
-      message.success(response.data.status === 'PASS' ? '测试集合执行通过' : '测试集合执行完成，存在失败');
+      message.success(
+        response.data.report_id
+          ? `集合执行完成，已生成报告 #${response.data.report_id}`
+          : response.data.status === 'PASS'
+            ? '测试集合执行通过'
+            : '测试集合执行完成，存在失败',
+      );
     } finally {
       setRunning(false);
     }
@@ -286,6 +294,12 @@ export default function CollectionList() {
               <Tag color="green">Passed {runResult.passed_cases}</Tag>
               <Tag color="red">Failed {runResult.failed_cases}</Tag>
               <Tag>{runResult.duration} ms</Tag>
+              {runResult.report_id && <Tag color="blue">Report #{runResult.report_id}</Tag>}
+              {runResult.report_id && (
+                <Button type="primary" onClick={() => navigate(`/reports?report_id=${runResult.report_id}`)}>
+                  查看报告
+                </Button>
+              )}
             </Space>
             <Table
               rowKey="case_id"
@@ -297,6 +311,19 @@ export default function CollectionList() {
                 { title: '耗时(ms)', dataIndex: 'elapsed_time' },
                 { title: 'HTTP Status', dataIndex: 'response_status', render: (value) => value ?? 'N/A' },
                 { title: '断言', dataIndex: ['assertion_result', 'total'], render: (_, record) => `${record.assertion_result.passed_count}/${record.assertion_result.total}` },
+              ]}
+            />
+            <Table
+              rowKey={(record) => String(record.hook_id || `${record.scope_type}-${record.started_at}`)}
+              pagination={false}
+              title={() => 'Hook Results'}
+              dataSource={runResult.hook_results || []}
+              columns={[
+                { title: 'Scope', render: (_, record) => `${record.scope_type || '-'} ${record.case_id ? `#${record.case_id}` : record.collection_id ? `#${record.collection_id}` : ''}` },
+                { title: 'Hook Type', dataIndex: 'hook_type' },
+                { title: 'Status', dataIndex: 'status', render: (status) => <Tag color={status === 'PASS' ? 'green' : 'red'}>{status}</Tag> },
+                { title: 'Message', dataIndex: 'message', render: (value) => value || '-' },
+                { title: 'Duration(ms)', dataIndex: 'duration' },
               ]}
             />
           </Space>

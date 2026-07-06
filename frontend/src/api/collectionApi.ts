@@ -1,4 +1,5 @@
 import { ApiResponse, http } from './http';
+import { HookLog } from './hookApi';
 import { TestCaseExecutionResult } from './testcaseApi';
 
 export interface CollectionCase {
@@ -46,6 +47,7 @@ export interface CaseResult {
 }
 
 export interface CollectionResult {
+  report_id?: number | null;
   collection_name: string;
   total_cases: number;
   passed_cases: number;
@@ -54,6 +56,7 @@ export interface CollectionResult {
   status: string;
   results: CaseResult[];
   context: Record<string, unknown>;
+  hook_results: HookLog[];
 }
 
 export function getCollections(params: { project_id?: number; name?: string; page?: number; page_size?: number }) {

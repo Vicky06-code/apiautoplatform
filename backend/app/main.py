@@ -1,7 +1,20 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1.endpoints import api_endpoints, collections, debug, environments, extractions, projects, test_cases
+from app.api.v1.endpoints import (
+    api_endpoints,
+    collections,
+    dashboard,
+    debug,
+    environments,
+    extractions,
+    hooks,
+    projects,
+    queues,
+    reports,
+    schedules,
+    test_cases,
+)
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
@@ -34,8 +47,13 @@ def create_app() -> FastAPI:
     app.include_router(debug.router, prefix="/api", tags=["debug"])
     app.include_router(test_cases.router, prefix="/api", tags=["test-cases"])
     app.include_router(collections.router, prefix="/api", tags=["collections"])
+    app.include_router(reports.router, prefix="/api", tags=["reports"])
+    app.include_router(dashboard.router, prefix="/api", tags=["dashboard"])
     app.include_router(environments.router, prefix="/api", tags=["environments"])
     app.include_router(extractions.router, prefix="/api", tags=["extractions"])
+    app.include_router(hooks.router, prefix="/api", tags=["hooks"])
+    app.include_router(schedules.router, prefix="/api", tags=["schedules"])
+    app.include_router(queues.router, prefix="/api", tags=["queues"])
     app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
     @app.get("/health", tags=["health"], summary="Root health check")

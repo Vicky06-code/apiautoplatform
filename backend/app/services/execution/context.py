@@ -13,3 +13,4 @@ class ExecutionContext(BaseModel):
     current_case_id: int | None = None
     config: ExecutionConfig = Field(default_factory=ExecutionConfig)
     results: list[Any] = Field(default_factory=list)
+    hook_results: list[Any] = Field(default_factory=list)

@@ -710,3 +710,338 @@ apiautoplatform/
 - Redis 接入任务状态缓存
 - Alembic 数据库迁移管理
 - Pytest、httpx、前端组件测试与接口测试覆盖
+## 第八阶段：Execution History + Test Report + Dashboard
+
+本阶段在第七阶段 Collection 执行能力之上，新增执行历史持久化、测试报告详情、执行结果可视化统计和 Dashboard 概览。
+
+### 新增后端能力
+
+- 新增报告三层数据模型：
+  - `test_reports`：一次 Collection 执行的汇总信息
+  - `test_report_cases`：每个 TestCase 的执行结果快照
+  - `test_report_assertions`：每条 Assertion 的执行结果快照
+- 新增 Report 分层代码：
+  - `models/test_report.py`
+  - `schemas/report.py`
+  - `repositories/report_repository.py`
+  - `services/report_service.py`
+  - `api/v1/endpoints/reports.py`
+- 新增 Dashboard 分层代码：
+  - `schemas/dashboard.py`
+  - `repositories/dashboard_repository.py`
+  - `services/dashboard_service.py`
+  - `api/v1/endpoints/dashboard.py`
+- 增强 `POST /api/collections/{id}/run`：
+  - Collection 执行结束后自动保存报告
+  - 保存 case result 和 assertion result
+  - 返回原有 CollectionResult 结构，并追加 `report_id`
+- 新增接口：
+  - `GET /api/reports`
+  - `GET /api/reports/{id}`
+  - `DELETE /api/reports/{id}`
+  - `GET /api/dashboard/summary`
+
+### 新增前端能力
+
+- 完善 Dashboard 首页：项目、接口、用例、集合、报告总数，最近一次通过率和最近执行记录。
+- 完善 ReportList 页面：报告列表、项目筛选、集合筛选、状态筛选、分页、删除、详情 Drawer。
+- 报告详情展示：基本信息、Case Result、Assertion Result、Response Headers、Response Body。
+- Collection Run 成功后会提示已生成报告，并提供“查看报告”入口。
+- 新增 `reportApi` 和 `dashboardApi`。
+
+### 第八阶段本地验证
+
+后端启动后可验证：
+
+```bash
+curl "http://localhost:8000/api/dashboard/summary"
+curl "http://localhost:8000/api/reports?page=1&page_size=10"
+curl -X POST "http://localhost:8000/api/collections/1/run?environment_id=1&continue_on_failure=false"
+curl "http://localhost:8000/api/reports/1"
+```
+
+前端验证：
+
+1. 启动后端和前端。
+2. 创建 Project、Endpoint、TestCase、Environment、Collection。
+3. 进入“测试集合”，选择环境后点击 Run。
+4. 确认执行结果 Drawer 中出现 Report ID 和“查看报告”按钮。
+5. 进入“测试报告”，查看报告列表、筛选、详情、删除。
+6. 进入 Dashboard，确认统计卡片和最近执行记录正常展示。
+
+### 当前环境验证说明
+
+当前公司电脑仍无法运行 Python 和 Docker，因此后端启动、MySQL 建表、Docker Compose 联调需要在个人电脑验证。本仓库当前仍以静态检查和前端构建作为本机验证方式：
+
+```bash
+cd frontend
+npm run build
+
+cd ..
+git diff --check
+```
+
+个人电脑完整验证建议：
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+访问：
+
+- 前端：http://localhost
+- 后端健康检查：http://localhost:8000/health
+- Swagger：http://localhost:8000/docs
+- Dashboard Summary：http://localhost:8000/api/dashboard/summary
+- Reports API：http://localhost:8000/api/reports
+
+## 第九阶段建议
+
+建议第九阶段开发 Hook + 前后置处理能力，为测试执行链路增加 TestCase/Collection 前置与后置 Hook、请求前变量准备、响应后清理或二次提取、失败后处理策略，为后续 Script Engine、CI/CD、定时任务打基础。
+
+## 第九阶段：Hook + Script Engine
+
+本阶段新增安全 Hook 能力，用于在 Collection 和 TestCase 执行前后扩展动作。当前阶段只支持 builtin actions，不执行任意 Python、Shell 或 JavaScript 用户脚本。
+
+### 新增后端能力
+
+- 新增数据表：
+  - `hooks`
+  - `hook_logs`
+- 新增 Hook CRUD API：
+  - `GET /api/hooks`
+  - `GET /api/hooks/{id}`
+  - `POST /api/hooks`
+  - `PUT /api/hooks/{id}`
+  - `DELETE /api/hooks/{id}`
+- 新增 Hook 执行架构：
+  - `services/hooks/base.py`
+  - `services/hooks/builtins.py`
+  - `services/hooks/script_engine.py`
+  - `services/hooks/hook_manager.py`
+- 支持 Hook Scope：
+  - `collection`
+  - `testcase`
+- 支持 Hook Type：
+  - `pre`
+  - `post`
+- 支持 Script Type：
+  - `builtin`
+  - `javascript_placeholder`
+  - `python_placeholder`
+- builtin actions：
+  - `set_variable`
+  - `remove_variable`
+  - `clear_runtime_variables`
+  - `generate_uuid`
+  - `generate_timestamp`
+  - `log`
+
+### Hook 执行顺序
+
+Collection 执行流程更新为：
+
+```text
+Collection Pre Hook
+Case Pre Hook
+Case Execute
+Case Post Hook
+Next Case...
+Collection Post Hook
+Persist Report
+Persist Hook Logs
+```
+
+Hook 修改的是 `ExecutionContext.runtime_variables`。这些变量会进入 `VariableResolver`，因此后续 TestCase 可以直接使用 `{{token}}`、`{{requestId}}` 等变量。
+
+### 安全设计
+
+- `builtin` 只执行白名单动作。
+- `javascript_placeholder` 和 `python_placeholder` 只返回预留提示，不执行脚本。
+- `script_content` 必须是 JSON object。
+- 未知 builtin action 会返回明确失败信息，并写入 Hook Result / Hook Log。
+- Hook 失败不会执行任意外部命令，也不会运行用户输入代码。
+
+### 新增前端能力
+
+- 新增 Hook 管理页面。
+- 支持 Hook 列表、新增、编辑、删除、启用/禁用。
+- 支持 Project、Scope Type、Hook Type 筛选。
+- 支持选择 Collection 或 TestCase 作为 Scope。
+- Script Content 使用 JSON TextArea，并在提交前校验合法 JSON。
+- Collection Run 结果展示 Hook Results。
+- Report Detail 展示 Hook Logs。
+
+### 第九阶段验证
+
+```bash
+cd frontend
+npm.cmd run build
+
+cd ..
+git diff --check
+py -c "import compileall; raise SystemExit(0 if compileall.compile_dir('backend/app', quiet=1) else 1)"
+```
+
+后端启动后可验证：
+
+```bash
+curl -X POST "http://localhost:8000/api/hooks" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "project_id": 1,
+    "scope_type": "collection",
+    "scope_id": 1,
+    "hook_type": "pre",
+    "script_type": "builtin",
+    "script_content": {"action": "set_variable", "key": "token", "value": "abc123"},
+    "enabled": true
+  }'
+
+curl -X POST "http://localhost:8000/api/collections/1/run?environment_id=1&continue_on_failure=true"
+curl "http://localhost:8000/api/reports/1"
+```
+
+前端验证：
+
+1. 进入 Hook 管理。
+2. 新增 Collection Pre Hook，例如 `set_variable`。
+3. 在后续 TestCase 的 Headers、Query 或 Body 中使用 `{{token}}`。
+4. 执行 Collection。
+5. 检查 Collection Run 结果中的 Hook Results。
+6. 打开测试报告详情，检查 Hook Logs。
+
+## 第十阶段建议
+
+建议第十阶段开发定时任务与异步执行队列：
+
+- Celery / RQ / APScheduler 方案选型
+- Collection 异步执行
+- 执行状态轮询
+- 定时任务 CRUD
+- 失败重试策略
+- Redis 任务状态缓存
+- 为后续 CI/CD 和 Jenkins 集成做准备
+## 第十阶段：RBAC + Scheduler + Worker + Execution Queue
+
+本阶段将平台从“可执行自动化测试”推进到更企业级的任务治理能力，新增 RBAC 权限模型、任务调度、执行队列和 Worker 执行器。
+
+### RBAC 权限模型
+
+新增数据表：
+
+- `roles`
+- `permissions`
+- `user_roles`
+- `role_permissions`
+
+默认角色设计：
+
+- `Admin`：拥有全部资源的 `read/write/delete/execute`
+- `Tester`：拥有测试相关资源的 `read/write/execute`
+- `Viewer`：仅拥有 `read`
+
+资源维度：
+
+- `project`
+- `api`
+- `case`
+- `collection`
+- `report`
+- `hook`
+- `scheduler`
+
+权限动作：
+
+- `read`
+- `write`
+- `delete`
+- `execute`
+
+权限校验统一放在 `PermissionService`，Router 不写权限判断逻辑。当前 JWT 登录仍是预留状态，因此本阶段先完成 RBAC 数据模型、默认角色权限初始化和统一校验服务，后续接入 current_user 后即可启用。
+
+### Scheduler / Queue / Worker 架构
+
+执行链路：
+
+```text
+SchedulerService
+  -> QueueService
+    -> WorkerService
+      -> ExecutionEngine
+        -> ReportService
+```
+
+设计约束：
+
+- Scheduler 不直接调用 ExecutionEngine。
+- Scheduler 只扫描 Schedule 并创建 Queue Item。
+- Worker 从 Queue 中取 Pending 任务执行。
+- Worker 调用 ExecutionEngine 并生成 Report。
+- Queue 负责记录 Pending / Running / Success / Failed / Canceled。
+
+### 新增数据表
+
+- `schedules`
+  - `project_id`
+  - `collection_id`
+  - `cron_expression`
+  - `enabled`
+  - `last_run_time`
+  - `next_run_time`
+- `execution_queue`
+  - `schedule_id`
+  - `collection_id`
+  - `status`
+  - `retry_count`
+  - `started_at`
+  - `finished_at`
+
+### 新增后端接口
+
+Schedule：
+
+- `GET /api/schedules`
+- `GET /api/schedules/{id}`
+- `POST /api/schedules`
+- `PUT /api/schedules/{id}`
+- `DELETE /api/schedules/{id}`
+- `POST /api/schedules/run-pending`
+
+Queue：
+
+- `GET /api/queues`
+- `GET /api/queues/{id}`
+- `POST /api/queues/process-next`
+
+### 新增前端页面
+
+- Schedule 任务调度页面：新增、编辑、删除、启用/停用、Run Pending。
+- Execution Queue 执行队列页面：状态筛选、查看详情、Process Next。
+- Dashboard 增强：今日执行次数、今日失败次数、等待队列数量、运行中数量。
+
+### 当前阶段验证
+
+```bash
+cd frontend
+npm.cmd run build
+
+cd ..
+git diff --check
+py -c "import compileall; raise SystemExit(0 if compileall.compile_dir('backend/app', quiet=1) else 1)"
+```
+
+个人电脑启动后可验证：
+
+```bash
+curl "http://localhost:8000/api/schedules?page=1&page_size=10"
+curl -X POST "http://localhost:8000/api/schedules/run-pending"
+curl "http://localhost:8000/api/queues?page=1&page_size=10"
+curl -X POST "http://localhost:8000/api/queues/process-next"
+curl "http://localhost:8000/api/dashboard/summary"
+```
+
+### 后续扩展预留
+
+当前 Scheduler 使用 `run_pending()` 接口模拟扫描，下一步可接入 APScheduler、Celery、Redis Queue、RabbitMQ、GitHub Actions、Jenkins、Webhook、Slack、企业微信、钉钉。

@@ -1,7 +1,9 @@
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 from app.db.base import Base
+from app.services.permission_service import init_default_rbac
 
 
 def init_db(engine: Engine) -> None:
@@ -11,6 +13,9 @@ def init_db(engine: Engine) -> None:
     ensure_test_case_columns(engine)
     ensure_environment_columns(engine)
     ensure_collection_columns(engine)
+    ensure_report_columns(engine)
+    with Session(engine) as db:
+        init_default_rbac(db)
 
 
 def ensure_project_columns(engine: Engine) -> None:
@@ -144,3 +149,42 @@ def ensure_api_endpoint_columns(engine: Engine) -> None:
     with engine.begin() as connection:
         for statement in statements:
             connection.execute(text(statement))
+
+
+def ensure_report_columns(engine: Engine) -> None:
+    inspector = inspect(engine)
+    if "test_reports" not in inspector.get_table_names():
+        return
+
+    column_names = {column["name"] for column in inspector.get_columns("test_reports")}
+    statements: list[str] = []
+
+    if "environment_id" not in column_names:
+        statements.append("ALTER TABLE test_reports ADD COLUMN environment_id INT NULL")
+    if "total_cases" not in column_names:
+        statements.append("ALTER TABLE test_reports ADD COLUMN total_cases INT NOT NULL DEFAULT 0")
+    if "passed_cases" not in column_names:
+        statements.append("ALTER TABLE test_reports ADD COLUMN passed_cases INT NOT NULL DEFAULT 0")
+    if "failed_cases" not in column_names:
+        statements.append("ALTER TABLE test_reports ADD COLUMN failed_cases INT NOT NULL DEFAULT 0")
+    if "skipped_cases" not in column_names:
+        statements.append("ALTER TABLE test_reports ADD COLUMN skipped_cases INT NOT NULL DEFAULT 0")
+    if "pass_rate" not in column_names:
+        statements.append("ALTER TABLE test_reports ADD COLUMN pass_rate FLOAT NOT NULL DEFAULT 0")
+    if "duration" not in column_names:
+        statements.append("ALTER TABLE test_reports ADD COLUMN duration FLOAT NOT NULL DEFAULT 0")
+
+    if not statements:
+        return
+
+    with engine.begin() as connection:
+        for statement in statements:
+            connection.execute(text(statement))
+        if "total_count" in column_names and "total_cases" not in column_names:
+            connection.execute(text("UPDATE test_reports SET total_cases = total_count"))
+        if "passed_count" in column_names and "passed_cases" not in column_names:
+            connection.execute(text("UPDATE test_reports SET passed_cases = passed_count"))
+        if "failed_count" in column_names and "failed_cases" not in column_names:
+            connection.execute(text("UPDATE test_reports SET failed_cases = failed_count"))
+        if "duration_ms" in column_names and "duration" not in column_names:
+            connection.execute(text("UPDATE test_reports SET duration = duration_ms"))

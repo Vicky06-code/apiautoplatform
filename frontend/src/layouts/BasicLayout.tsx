@@ -2,11 +2,14 @@ import {
   ApiOutlined,
   AppstoreOutlined,
   BarsOutlined,
+  ClockCircleOutlined,
   DashboardOutlined,
   DatabaseOutlined,
   ExperimentOutlined,
   FileSearchOutlined,
   FolderOpenOutlined,
+  FunctionOutlined,
+  OrderedListOutlined,
 } from '@ant-design/icons';
 import { Layout, Menu, Typography } from 'antd';
 import type { MenuProps } from 'antd';
@@ -22,6 +25,9 @@ const menuItems: MenuProps['items'] = [
   { key: '/collections', icon: <BarsOutlined />, label: '测试集合' },
   { key: '/reports', icon: <FileSearchOutlined />, label: '测试报告' },
   { key: '/environments', icon: <DatabaseOutlined />, label: '环境管理' },
+  { key: '/hooks', icon: <FunctionOutlined />, label: 'Hook 管理' },
+  { key: '/schedules', icon: <ClockCircleOutlined />, label: '任务调度' },
+  { key: '/queues', icon: <OrderedListOutlined />, label: '执行队列' },
 ];
 
 export default function BasicLayout() {
